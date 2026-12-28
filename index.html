@@ -165,4 +165,340 @@
 
       <div class="mt-6 flex justify-end gap-3">
         <button onclick="closeUploadModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm transition">ยกเลิก</button>
-        <button onclick="uploadChapterToDrive()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-
+        <button onclick="uploadChapterToDrive()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium transition shadow-lg shadow-indigo-500/20">
+          อัปโหลดและบันทึก
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ลิงก์ Google Apps Script ของคุณ
+    const API_URL = "https://script.google.com/macros/s/AKfycbyVlHGqbftcFi2HYpAHn6kEkPyxb-PtcsdZSEdd4ci0Bz2bVuIUiZworC2AqBDPTDM6/exec";
+
+    let rawRows = [];
+    let mangaMap = {}; // { mangaTitle: [ { chapterTitle, images: [] } ] }
+    let currentManga = null;
+    let currentChapterIndex = 0;
+    let readerMode = localStorage.getItem('manga_reader_mode') || 'vertical';
+    let readerWidth = localStorage.getItem('manga_reader_width') || '800px';
+    let currentPage = 0;
+    let barsVisible = true;
+    let selectedFiles = [];
+
+    // เริ่มต้นโหลดข้อมูลเมื่อเปิดเว็บ
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('reader-mode-select').value = readerMode;
+      document.getElementById('reader-width-select').value = readerWidth;
+      document.getElementById('reader-images').style.maxWidth = readerWidth;
+      fetchMangaData();
+    });
+
+    function showLoading(text = "กำลังโหลดข้อมูล...") {
+      document.getElementById('loading-text').textContent = text;
+      document.getElementById('loading-overlay').classList.remove('hidden');
+      document.getElementById('loading-overlay').classList.add('flex');
+    }
+
+    function hideLoading() {
+      document.getElementById('loading-overlay').classList.add('hidden');
+      document.getElementById('loading-overlay').classList.remove('flex');
+    }
+
+    // ดึงข้อมูลทั้งหมดจาก Google Sheets ผ่าน Apps Script
+    async function fetchMangaData() {
+      showLoading("กำลังซิงก์ข้อมูลจาก Google Drive...");
+      try {
+        const res = await fetch(API_URL);
+        rawRows = await res.json();
+        processMangaMap();
+        renderLibrary();
+      } catch (err) {
+        console.error(err);
+        alert("ไม่สามารถเชื่อมต่อ Google Sheets ได้ กรุณาตรวจสอบอินเทอร์เน็ตหรือลองรีเฟรชใหม่อีกครั้ง");
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function processMangaMap() {
+      mangaMap = {};
+      rawRows.forEach(row => {
+        const title = String(row.mangaTitle || '').trim();
+        if (!title) return;
+        if (!mangaMap[title]) mangaMap[title] = [];
+        mangaMap[title].push({
+          chapterTitle: row.chapterTitle || 'ไม่มีชื่อตอน',
+          images: Array.isArray(row.images) ? row.images : []
+        });
+      });
+
+      // อัปเดต datalist ชื่อเรื่องที่มีอยู่แล้วใน Modal อัปโหลด
+      const datalist = document.getElementById('existing-titles');
+      datalist.innerHTML = '';
+      Object.keys(mangaMap).forEach(title => {
+        const opt = document.createElement('option');
+        opt.value = title;
+        datalist.appendChild(opt);
+      });
+    }
+
+    function renderLibrary() {
+      const titles = Object.keys(mangaMap);
+      document.getElementById('manga-count').textContent = `${titles.length} เรื่อง`;
+      const grid = document.getElementById('manga-grid');
+      const empty = document.getElementById('empty-state');
+
+      grid.innerHTML = '';
+      if (titles.length === 0) {
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      titles.forEach(title => {
+        const chapters = mangaMap[title];
+        const firstImg = chapters[0]?.images?.[0] || 'https://placehold.co/300x420/1e293b/94a3b8?text=No+Image';
+
+        const card = document.createElement('div');
+        card.className = "bg-slate-900 rounded-xl overflow-hidden border border-slate-800 hover:border-indigo-500/60 transition cursor-pointer group flex flex-col shadow-lg";
+        card.onclick = () => showDetail(title);
+        card.innerHTML = `
+          <div class="aspect-[3/4] bg-slate-800 overflow-hidden relative">
+            <img src="${firstImg}" alt="${title}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+            <div class="absolute bottom-2 right-2 bg-slate-950/80 backdrop-blur px-2 py-0.5 rounded-md text-xs font-medium border border-slate-700">
+              ${chapters.length} ตอน
+            </div>
+          </div>
+          <div class="p-3">
+            <h3 class="font-semibold text-sm line-clamp-2 group-hover:text-indigo-400 transition">${title}</h3>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function showLibrary() {
+      document.getElementById('library-view').classList.remove('hidden');
+      document.getElementById('detail-view').classList.add('hidden');
+      document.getElementById('reader-view').classList.add('hidden');
+      document.getElementById('main-header').classList.remove('hidden');
+    }
+
+    function showDetail(title) {
+      currentManga = title;
+      const chapters = mangaMap[title] || [];
+      document.getElementById('detail-title').textContent = title;
+      document.getElementById('detail-meta').textContent = `มีทั้งหมด ${chapters.length} ตอน`;
+      document.getElementById('detail-cover').src = chapters[0]?.images?.[0] || 'https://placehold.co/300x420/1e293b/94a3b8?text=No+Image';
+      document.getElementById('detail-upload-btn').onclick = () => openUploadModal(title);
+
+      const list = document.getElementById('chapter-list');
+      list.innerHTML = '';
+      chapters.forEach((ch, idx) => {
+        const item = document.createElement('div');
+        item.className = "flex items-center justify-between p-4 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl cursor-pointer transition";
+        item.onclick = () => openReader(title, idx);
+        item.innerHTML = `
+          <div>
+            <p class="font-medium text-sm">${ch.chapterTitle}</p>
+            <p class="text-xs text-slate-500 mt-0.5">${ch.images.length} หน้า</p>
+          </div>
+          <span class="text-indigo-400 text-sm font-medium">อ่านเลย →</span>
+        `;
+        list.appendChild(item);
+      });
+
+      document.getElementById('library-view').classList.add('hidden');
+      document.getElementById('detail-view').classList.remove('hidden');
+      document.getElementById('main-header').classList.remove('hidden');
+    }
+
+    // ระบบอ่านมังงะ (Reader)
+    function openReader(title, chapterIdx) {
+      currentManga = title;
+      currentChapterIndex = chapterIdx;
+      const chapter = mangaMap[title][chapterIdx];
+
+      document.getElementById('reader-manga-title').textContent = title;
+      document.getElementById('reader-chapter-title').textContent = chapter.chapterTitle;
+
+      const chapters = mangaMap[title];
+      document.getElementById('btn-prev-chapter').disabled = chapterIdx <= 0;
+      document.getElementById('btn-next-chapter').disabled = chapterIdx >= chapters.length - 1;
+
+      const savedPage = parseInt(localStorage.getItem(`progress_${title}_${chapter.chapterTitle}`) || '0', 10);
+      currentPage = Math.min(Math.max(0, savedPage), Math.max(0, chapter.images.length - 1));
+
+      renderReaderImages();
+
+      document.getElementById('main-header').classList.add('hidden');
+      document.getElementById('library-view').classList.add('hidden');
+      document.getElementById('detail-view').classList.add('hidden');
+      document.getElementById('reader-view').classList.remove('hidden');
+      document.getElementById('reader-scroll-container').scrollTop = 0;
+    }
+
+    function renderReaderImages() {
+      const container = document.getElementById('reader-images');
+      const chapter = mangaMap[currentManga][currentChapterIndex];
+      const images = chapter.images;
+      const singleControls = document.getElementById('single-page-controls');
+
+      container.innerHTML = '';
+
+      if (readerMode === 'vertical') {
+        singleControls.classList.add('hidden');
+        images.forEach((url, idx) => {
+          const img = document.createElement('img');
+          img.src = url;
+          img.loading = "lazy";
+          img.className = "reader-img w-full";
+          img.alt = `หน้า ${idx + 1}`;
+          container.appendChild(img);
+        });
+      } else {
+        singleControls.classList.remove('hidden');
+        document.getElementById('page-indicator').textContent = `${currentPage + 1} / ${images.length}`;
+        const img = document.createElement('img');
+        img.src = images[currentPage] || '';
+        img.className = "reader-img w-full min-h-[50vh] object-contain";
+        container.appendChild(img);
+        localStorage.setItem(`progress_${currentManga}_${chapter.chapterTitle}`, currentPage);
+      }
+    }
+
+    function changeReaderMode(mode) {
+      readerMode = mode;
+      localStorage.setItem('manga_reader_mode', mode);
+      renderReaderImages();
+    }
+
+    function changeReaderWidth(width) {
+      readerWidth = width;
+      localStorage.setItem('manga_reader_width', width);
+      document.getElementById('reader-images').style.maxWidth = width;
+    }
+
+    function changePage(delta) {
+      event?.stopPropagation();
+      const images = mangaMap[currentManga][currentChapterIndex].images;
+      const next = currentPage + delta;
+      if (next >= 0 && next < images.length) {
+        currentPage = next;
+        renderReaderImages();
+        document.getElementById('reader-scroll-container').scrollTop = 0;
+      }
+    }
+
+    function navigateChapter(delta) {
+      event?.stopPropagation();
+      const chapters = mangaMap[currentManga];
+      const nextIdx = currentChapterIndex + delta;
+      if (nextIdx >= 0 && nextIdx < chapters.length) {
+        openReader(currentManga, nextIdx);
+      }
+    }
+
+    function toggleReaderBars() {
+      barsVisible = !barsVisible;
+      const topBar = document.getElementById('reader-top-bar');
+      const bottomBar = document.getElementById('reader-bottom-bar');
+      topBar.style.opacity = barsVisible ? '1' : '0';
+      topBar.style.pointerEvents = barsVisible ? 'auto' : 'none';
+      bottomBar.style.opacity = barsVisible ? '1' : '0';
+      bottomBar.style.pointerEvents = barsVisible ? 'auto' : 'none';
+    }
+
+    function closeReader() {
+      showDetail(currentManga);
+    }
+
+    // คีย์ลัดสำหรับโหมดอ่านทีละหน้า
+    window.addEventListener('keydown', (e) => {
+      if (document.getElementById('reader-view').classList.contains('hidden')) return;
+      if (readerMode === 'single') {
+        if (e.key === 'ArrowRight') changePage(1);
+        if (e.key === 'ArrowLeft') changePage(-1);
+      }
+    });
+
+    // ระบบอัปโหลดรูปภาพเข้า Google Drive
+    function openUploadModal(prefillTitle = '') {
+      document.getElementById('input-manga-title').value = prefillTitle;
+      document.getElementById('input-chapter-title').value = '';
+      document.getElementById('input-files').value = '';
+      document.getElementById('selected-files-info').textContent = 'ยังไม่ได้เลือกรูปภาพ';
+      selectedFiles = [];
+      document.getElementById('upload-modal').classList.remove('hidden');
+      document.getElementById('upload-modal').classList.add('flex');
+    }
+
+    function closeUploadModal() {
+      document.getElementById('upload-modal').classList.add('hidden');
+      document.getElementById('upload-modal').classList.remove('flex');
+    }
+
+    function handleFileSelect(event) {
+      const files = Array.from(event.target.files);
+      // เรียงชื่อไฟล์แบบ Natural Sort (1.jpg, 2.jpg, 10.jpg)
+      files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      selectedFiles = files;
+      document.getElementById('selected-files-info').textContent = files.length > 0
+        ? `เลือกแล้ว ${files.length} รูป (เรียงลำดับอัตโนมัติ: ${files[0].name} ... ${files[files.length - 1].name})`
+        : 'ยังไม่ได้เลือกรูปภาพ';
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64 = reader.result.split(',')[1];
+          resolve({ name: file.name, mimeType: file.type, base64 });
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadChapterToDrive() {
+      const mangaTitle = document.getElementById('input-manga-title').value.trim();
+      const chapterTitle = document.getElementById('input-chapter-title').value.trim();
+
+      if (!mangaTitle || !chapterTitle || selectedFiles.length === 0) {
+        alert("กรุณากรอกชื่อเรื่อง, ชื่อตอน และเลือกรูปภาพอย่างน้อย 1 รูป");
+        return;
+      }
+
+      closeUploadModal();
+      showLoading(`กำลังอัปโหลดรูปภาพ (${selectedFiles.length} รูป) เข้า Google Drive...`);
+
+      try {
+        const encodedImages = await Promise.all(selectedFiles.map(fileToBase64));
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // เลี่ยง CORS preflight สำหรับ Apps Script
+          body: JSON.stringify({
+            mangaTitle,
+            chapterTitle,
+            images: encodedImages
+          })
+        });
+
+        const result = await res.json();
+        if (result.status === 'success') {
+          alert(`อัปโหลดตอน "${chapterTitle}" สำเร็จแล้ว!`);
+          await fetchMangaData();
+        } else {
+          throw new Error(result.message || 'อัปโหลดไม่สำเร็จ');
+        }
+      } catch (err) {
+        console.error(err);
+        alert("เกิดข้อผิดพลาดในการอัปโหลด: " + err.message);
+        hideLoading();
+      }
+    }
+  </script>
+</body>
+</html>
