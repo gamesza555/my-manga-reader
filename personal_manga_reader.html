@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>คลังมังงะส่วนตัว - Personal Manga Reader</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Thai"', 'Prompt', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- โหลดฟอนต์ภาษาไทยจาก Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- โหลด Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans Thai', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* ซ่อน Scrollbar ในบางส่วนเพื่อความสะอาดตา */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* สไตล์สำหรับการลากวางไฟล์ */
+        .drag-active {
+            border-color: #6366f1 !important;
+            background-color: rgba(99, 102, 241, 0.1) !important;
+        }
+        /* เอฟเฟกต์ซ่อนแสดงแถบเครื่องมือในหน้าอ่าน */
+        .reader-toolbar {
+            transition: transform 0.25s ease-in-out, opacity 0.25s ease-in-out;
+        }
+        .reader-toolbar.hidden-top {
+            transform: translateY(-100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .reader-toolbar.hidden-bottom {
+            transform: translateY(100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 min-h-screen transition-colors duration-200">
+
+    <!-- ================= HEADER (แสดงเฉพาะหน้าคลังและหน้ารายละเอียด) ================= -->
+    <header id="main-header" class="sticky top-0 z-30 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md border-b border-slate-200 dark:border-zinc-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="app.showLibrary()">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
+                    <i data-lucide="book-open" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight">คลังมังงะส่วนตัว</h1>
+                    <p class="text-[11px] text-slate-500 dark:text-zinc-400">Personal Local Reader</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button onclick="app.toggleTheme()" title="สลับโหมดสี" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition">
+                    <i data-lucide="sun" class="w-5 h-5 hidden dark:block text-amber-400"></i>
+                    <i data-lucide="moon" class="w-5 h-5 block dark:hidden text-slate-700"></i>
+                </button>
+                <button id="btn-add-manga-header" onclick="app.openAddMangaModal()" class="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-md shadow-indigo-500/20 transition">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">เพิ่มเรื่องใหม่</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ================= VIEW 1: LIBRARY (หน้าคลังมังงะ) ================= -->
+    <main id="view-library" class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+        <div class="flex items-center justify-between mb-6">
+            <div>
+                <h2 class="text-xl font-bold">รายการมังงะทั้งหมด</h2>
+                <p id="library-count" class="text-sm text-slate-500 dark:text-zinc-400 mt-0.5">กำลังโหลดข้อมูล...</p>
+            </div>
+        </div>
+
+        <!-- กริดแสดงการ์ดมังงะ -->
+        <div id="manga-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-6">
+            <!-- การ์ดจะถูกสร้างด้วย JS -->
+        </div>
+
+        <!-- กรณีไม่มีข้อมูล -->
+        <div id="empty-library" class="hidden text-center py-20 bg-white dark:bg-zinc-900 rounded-2xl border border-dashed border-slate-300 dark:border-zinc-700">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-indigo-50 dark:bg-zinc-800 flex items-center justify-center text-indigo-500">
+                <i data-lucide="library" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-lg font-semibold mb-1">ยังไม่มีมังงะในคลังของคุณ</h3>
+            <p class="text-sm text-slate-500 dark:text-zinc-400 mb-6">กดปุ่มเพิ่มเรื่องใหม่เพื่อเริ่มสะสมและอัปโหลดรูปภาพมังงะได้เลย</p>
+            <button onclick="app.openAddMangaModal()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm transition">
+                + เพิ่มเรื่องแรกของคุณ
+            </button>
+        </div>
+    </main>
+
+    <!-- ================= VIEW 2: SERIES DETAIL & UPLOAD ================= -->
+    <main id="view-detail" class="hidden max-w-5xl mx-auto px-4 sm:px-6 py-6">
+        <button onclick="app.showLibrary()" class="flex items-center gap-2 text-sm text-slate-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 mb-6 transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            กลับไปหน้าคลังมังงะ
+        </button>
+
+        <!-- ข้อมูลเรื่อง -->
+        <div class="bg-white dark:bg-zinc-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-zinc-800 shadow-sm mb-8">
+            <div class="flex flex-col sm:flex-row gap-6">
+                <div class="w-36 sm:w-44 shrink-0 mx-auto sm:mx-0">
+                    <div class="aspect-[2/3] rounded-xl overflow-hidden bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 shadow-md">
+                        <img id="detail-cover" src="" alt="ปกมังงะ" class="w-full h-full object-cover">
+                    </div>
+                </div>
+                <div class="flex-1 flex flex-col justify-between">
+                    <div>
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <h2 id="detail-title" class="text-2xl font-bold leading-snug">ชื่อเรื่อง</h2>
+                            <button onclick="app.confirmDeleteCurrentManga()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/60 dark:text-red-400 transition">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                ลบเรื่องนี้
+                            </button>
+                        </div>
+                        <p id="detail-summary" class="text-sm text-slate-600 dark:text-zinc-400 mt-3 leading-relaxed whitespace-pre-line">
+                            เรื่องย่อ...
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 mt-6 pt-4 border-t border-slate-100 dark:border-zinc-800">
+                        <button id="btn-read-continue" onclick="app.continueReading()" class="hidden flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition shadow-md shadow-indigo-500/20">
+                            <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                            <span id="btn-read-continue-text">เริ่มอ่านเลย</span>
+                        </button>
+                        <button onclick="app.toggleUploadPanel(true)" class="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-900 text-sm font-medium transition">
+                            <i data-lucide="upload" class="w-4 h-4"></i>
+                            + อัปโหลดตอนใหม่
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ฟอร์มอัปโหลดตอนใหม่ (ซ่อน/แสดงได้) -->
+        <section id="upload-panel" class="hidden bg-white dark:bg-zinc-900 rounded-2xl p-5 sm:p-6 border border-indigo-500/40 shadow-lg mb-8">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold flex items-center gap-2">
+                    <i data-lucide="folder-plus" class="w-5 h-5 text-indigo-500"></i>
+                    อัปโหลดตอนใหม่
+                </h3>
+                <button onclick="app.toggleUploadPanel(false)" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+                <div class="sm:col-span-1">
+                    <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">เลขตอน / ลำดับ</label>
+                    <input type="text" id="upload-ch-number" placeholder="เช่น 1, 2, 10.5" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">ชื่อตอน (ไม่บังคับ)</label>
+                    <input type="text" id="upload-ch-title" placeholder="เช่น จุดเริ่มต้นของการเดินทาง" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                </div>
+            </div>
+
+            <!-- Drag & Drop Area -->
+            <div id="drop-zone" class="border-2 border-dashed border-slate-300 dark:border-zinc-700 rounded-2xl p-8 text-center cursor-pointer hover:border-indigo-500 dark:hover:border-indigo-500 transition mb-4" onclick="document.getElementById('upload-files-input').click()">
+                <input type="file" id="upload-files-input" multiple accept="image/*" class="hidden" onchange="app.handleFilesSelected(this.files)">
+                <div class="w-12 h-12 mx-auto mb-3 rounded-xl bg-indigo-50 dark:bg-zinc-800 flex items-center justify-center text-indigo-500">
+                    <i data-lucide="images" class="w-6 h-6"></i>
+                </div>
+                <p class="font-medium text-sm">คลิกเพื่อเลือกรูปภาพ หรือลากไฟล์มาวางที่นี่</p>
+                <p class="text-xs text-slate-500 dark:text-zinc-400 mt-1">ระบบจะเรียงลำดับชื่อไฟล์อัตโนมัติ (Natural Sort เช่น 1.jpg, 2.jpg, 10.jpg)</p>
+            </div>
+
+            <!-- Preview & Reorder -->
+            <div id="upload-preview-section" class="hidden">
+                <div class="flex items-center justify-between mb-3">
+                    <span id="upload-file-count" class="text-xs font-medium text-slate-600 dark:text-zinc-400">เลือกแล้ว 0 รูป</span>
+                    <div class="flex gap-2">
+                        <button onclick="app.sortUploadFilesNatural()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 transition">เรียงตามชื่อไฟล์ใหม่</button>
+                        <button onclick="app.clearUploadFiles()" class="text-xs px-2.5 py-1 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition">ล้างทั้งหมด</button>
+                    </div>
+                </div>
+                <div id="upload-preview-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-3 max-h-72 overflow-y-auto p-2 bg-slate-50 dark:bg-zinc-950 rounded-xl border border-slate-200 dark:border-zinc-800">
+                    <!-- รูปตัวอย่างจะแสดงที่นี่ -->
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-3 mt-5 pt-4 border-t border-slate-100 dark:border-zinc-800">
+                <button onclick="app.toggleUploadPanel(false)" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition">ยกเลิก</button>
+                <button id="btn-save-chapter" onclick="app.saveNewChapter()" class="flex items-center gap-2 px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition disabled:opacity-50">
+                    <i data-lucide="save" class="w-4 h-4"></i>
+                    บันทึกตอน
+                </button>
+            </div>
+        </section>
+
+        <!-- รายการตอนทั้งหมด -->
+        <div>
+            <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+                <i data-lucide="list" class="w-5 h-5 text-indigo-500"></i>
+                รายการตอนทั้งหมด
+                <span id="detail-chapter-count" class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">0 ตอน</span>
+            </h3>
+            <div id="chapter-list" class="space-y-2.5">
+                <!-- รายการตอนจะถูกสร้างด้วย JS -->
+            </div>
+        </div>
+    </main>
+
+    <!-- ================= VIEW 3: READER (หน้าอ่านมังงะ) ================= -->
+    <div id="view-reader" class="hidden fixed inset-0 z-50 bg-black text-white flex flex-col">
+        
+        <!-- Top Toolbar -->
+        <div id="reader-top-bar" class="reader-toolbar fixed top-0 left-0 right-0 z-20 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800 px-3 sm:px-6 h-14 flex items-center justify-between">
+            <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button onclick="app.closeReader()" class="p-2 rounded-xl hover:bg-zinc-800 transition shrink-0" title="กลับหน้ารายละเอียด">
+                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                </button>
+                <div class="min-w-0">
+                    <div id="reader-manga-title" class="text-xs text-zinc-400 truncate">ชื่อเรื่อง</div>
+                    <div id="reader-chapter-title" class="text-sm font-semibold truncate">ตอนที่ 1</div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- สลับโหมดการอ่าน -->
+                <button id="btn-mode-toggle" onclick="app.toggleReadingMode()" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium transition">
+                    <i id="icon-mode" data-lucide="scroll-text" class="w-4 h-4 text-indigo-400"></i>
+                    <span id="label-mode" class="hidden sm:inline">แนวตั้ง</span>
+                </button>
+                <!-- ปรับความกว้าง -->
+                <button onclick="app.cycleReaderWidth()" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium transition" title="ปรับความกว้างของภาพ">
+                    <i data-lucide="move-horizontal" class="w-4 h-4 text-emerald-400"></i>
+                    <span id="label-width" class="hidden sm:inline">ปกติ</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- พื้นที่อ่านรูปภาพ -->
+        <div id="reader-container" class="flex-1 overflow-y-auto overflow-x-hidden w-full flex flex-col items-center select-none" onclick="app.handleReaderClick(event)">
+            <!-- โหมดแนวตั้ง (Vertical / Webtoon) -->
+            <div id="reader-vertical-view" class="w-full max-w-3xl flex flex-col items-center py-14">
+                <!-- รูปภาพจะถูกใส่ที่นี่ -->
+            </div>
+
+            <!-- โหมดเปิดทีละหน้า (Single Page) -->
+            <div id="reader-single-view" class="hidden w-full h-full flex items-center justify-center p-0 sm:p-2 relative">
+                <img id="reader-single-img" src="" alt="หน้ามังงะ" class="max-h-screen max-w-full object-contain pointer-events-none">
+                <!-- โซนคลิกซ้าย/ขวา สำหรับเปลี่ยนหน้า -->
+                <div class="absolute inset-y-0 left-0 w-1/3 cursor-pointer" onclick="event.stopPropagation(); app.prevPage();" title="หน้าก่อนหน้า"></div>
+                <div class="absolute inset-y-0 right-0 w-1/3 cursor-pointer" onclick="event.stopPropagation(); app.nextPage();" title="หน้าถัดไป"></div>
+            </div>
+        </div>
+
+        <!-- Bottom Toolbar -->
+        <div id="reader-bottom-bar" class="reader-toolbar fixed bottom-0 left-0 right-0 z-20 bg-zinc-950/90 backdrop-blur-md border-t border-zinc-800 px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <button id="btn-prev-chapter" onclick="app.goToAdjacentChapter(-1)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-xs sm:text-sm font-medium transition shrink-0">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">ตอนก่อนหน้า</span>
+            </button>
+
+            <!-- แถบควบคุมหน้า / ความคืบหน้า -->
+            <div class="flex-1 max-w-md flex flex-col items-center gap-1">
+                <div class="flex items-center gap-3 w-full">
+                    <button id="btn-prev-page" onclick="app.prevPage()" class="p-1 text-zinc-400 hover:text-white hidden">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <input type="range" id="reader-page-slider" min="1" max="1" value="1" oninput="app.jumpToPage(parseInt(this.value) - 1)" class="w-full accent-indigo-500 h-1.5 bg-zinc-700 rounded-lg cursor-pointer">
+                    <button id="btn-next-page" onclick="app.nextPage()" class="p-1 text-zinc-400 hover:text-white hidden">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <span id="reader-page-info" class="text-[11px] text-zinc-400">หน้า 1 / 1</span>
+            </div>
+
+            <button id="btn-next-chapter" onclick="app.goToAdjacentChapter(1)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-30 text-xs sm:text-sm font-medium transition shrink-0">
+                <span class="hidden sm:inline">ตอนถัดไป</span>
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: เพิ่มเรื่องใหม่ ================= -->
+    <div id="modal-add-manga" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-zinc-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
+                <h3 class="font-bold text-lg">เพิ่มมังงะเรื่องใหม่</h3>
+                <button onclick="app.closeAddMangaModal()" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">ชื่อเรื่อง <span class="text-red-500">*</span></label>
+                    <input type="text" id="new-manga-title" placeholder="เช่น นักรบแห่งเงา" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">เรื่องย่อ (ไม่บังคับ)</label>
+                    <textarea id="new-manga-summary" rows="3" placeholder="เขียนรายละเอียดหรือโน้ตส่วนตัวสั้นๆ..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1.5">รูปปก (ไม่บังคับ)</label>
+                    <input type="file" id="new-manga-cover" accept="image/*" class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-medium file:bg-indigo-50 file:text-indigo-600 dark:file:bg-zinc-800 dark:file:text-indigo-400 hover:file:bg-indigo-100 cursor-pointer">
+                </div>
+            </div>
+            <div class="px-6 py-4 bg-slate-50 dark:bg-zinc-950/50 border-t border-slate-100 dark:border-zinc-800 flex justify-end gap-2">
+                <button onclick="app.closeAddMangaModal()" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-zinc-400 hover:bg-slate-200 dark:hover:bg-zinc-800 transition">ยกเลิก</button>
+                <button onclick="app.createNewManga()" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition">บันทึกเรื่อง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: ยืนยันการลบ (แทน confirm) ================= -->
+    <div id="modal-confirm" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-zinc-900 w-full max-w-sm rounded-2xl border border-slate-200 dark:border-zinc-800 p-6 shadow-2xl text-center">
+            <div class="w-12 h-12 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-950/50 flex items-center justify-center text-red-600 dark:text-red-400">
+                <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+            </div>
+            <h3 id="confirm-title" class="text-lg font-bold mb-2">ยืนยันการลบ?</h3>
+            <p id="confirm-message" class="text-sm text-slate-500 dark:text-zinc-400 mb-6">ข้อมูลที่ลบไปแล้วจะไม่สามารถกู้คืนได้</p>
+            <div class="flex gap-3 justify-center">
+                <button onclick="app.closeConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-sm font-medium hover:bg-slate-200 dark:hover:bg-zinc-700 transition">ยกเลิก</button>
+                <button id="confirm-action-btn" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition">ยืนยันการลบ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TOAST NOTIFICATION ================= -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] px-5 py-2.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 text-sm font-medium shadow-xl transition-all duration-300 opacity-0 pointer-events-none translate-y-4">
+        แจ้งเตือน
+    </div>
+
+    <script>
+        /* =====================================================================
+         * 1. IndexedDB Wrapper (สำหรับเก็บข้อมูลและรูปภาพขนาดใหญ่ในเครื่องผู้ใช้)
+         * ===================================================================== */
+        const DB_NAME = 'PersonalMangaReaderDB';
+        const DB_VERSION = 1;
+
+        const dbHelper = {
+            db: null,
+            async init() {
+                return new Promise((resolve, reject) => {
+                    const req = indexedDB.open(DB_NAME, DB_VERSION);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains('mangas')) {
+                            db.createObjectStore('mangas', { keyPath: 'id' });
+                        }
+                        if (!db.objectStoreNames.contains('chapters')) {
+                            const chStore = db.createObjectStore('chapters', { keyPath: 'id' });
+                            chStore.createIndex('mangaId', 'mangaId', { unique: false });
+                        }
+                    };
+                    req.onsuccess = (e) => {
+                        this.db = e.target.result;
+                        resolve(this.db);
+                    };
+                    req.onerror = (e) => reject(e.target.error);
+                });
+            },
+            async getAll(storeName) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction(storeName, 'readonly');
+                    const req = tx.objectStore(storeName).getAll();
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            },
+            async get(storeName, id) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction(storeName, 'readonly');
+                    const req = tx.objectStore(storeName).get(id);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            },
+            async getChaptersByManga(mangaId) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction('chapters', 'readonly');
+                    const index = tx.objectStore('chapters').index('mangaId');
+                    const req = index.getAll(mangaId);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            },
+            async put(storeName, data) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction(storeName, 'readwrite');
+                    const req = tx.objectStore(storeName).put(data);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                });
+            },
+            async delete(storeName, id) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction(storeName, 'readwrite');
+                    const req = tx.objectStore(storeName).delete(id);
+                    req.onsuccess = () => resolve();
+                    req.onerror = () => reject(req.error);
+                });
+            }
+        };
+
+        /* =====================================================================
+         * 2. สร้างภาพ SVG Placeholder สำหรับเรื่องตัวอย่างเริ่มต้น
+         * ===================================================================== */
+        function createSvgDataUrl(svgString) {
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString.trim());
+        }
+
+        const SAMPLE_COVER_SVG = createSvgDataUrl(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+                <defs>
+                    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#312e81"/>
+                        <stop offset="100%" stop-color="#09090b"/>
+                    </linearGradient>
+                </defs>
+                <rect width="400" height="600" fill="url(#bg)"/>
+                <circle cx="320" cy="110" r="90" fill="#6366f1" opacity="0.25"/>
+                <rect x="40" y="390" width="320" height="160" rx="16" fill="#18181b" fill-opacity="0.85" stroke="#4f46e5" stroke-width="2"/>
+                <text x="200" y="445" font-family="sans-serif" font-size="28" font-weight="bold" fill="#ffffff" text-anchor="middle">คู่มือเริ่มต้น</text>
+                <text x="200" y="485" font-family="sans-serif" font-size="18" fill="#a5b4fc" text-anchor="middle">คลังมังงะส่วนตัว</text>
+                <text x="200" y="520" font-family="sans-serif" font-size="13" fill="#a1a1aa" text-anchor="middle">กดเปิดเพื่อดูวิธีอัปโหลด</text>
+                <path d="M160 220 L240 220 L240 310 L200 285 L160 310 Z" fill="#818cf8" opacity="0.9"/>
+            </svg>
+        `);
+
+        const SAMPLE_PAGE_1 = createSvgDataUrl(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1100">
+                <rect width="800" height="1100" fill="#18181b"/>
+                <rect x="40" y="40" width="720" height="1020" rx="24" fill="#27272a" stroke="#4f46e5" stroke-width="3"/>
+                <text x="400" y="200" font-family="sans-serif" font-size="44" font-weight="bold" fill="#ffffff" text-anchor="middle">ยินดีต้อนรับสู่</text>
+                <text x="400" y="265" font-family="sans-serif" font-size="38" font-weight="bold" fill="#818cf8" text-anchor="middle">Personal Manga Reader</text>
+                <text x="400" y="380" font-family="sans-serif" font-size="24" fill="#d4d4d8" text-anchor="middle">1. ข้อมูลและรูปทั้งหมดเก็บไว้ในเครื่องของคุณ (IndexedDB)</text>
+                <text x="400" y="440" font-family="sans-serif" font-size="24" fill="#d4d4d8" text-anchor="middle">2. รีเฟรชหน้าเว็บแล้วรูปไม่หายไปแน่นอน</text>
+                <text x="400" y="500" font-family="sans-serif" font-size="24" fill="#d4d4d8" text-anchor="middle">3. กดตรงกลางจอเพื่อซ่อน/แสดงแถบเครื่องมือ</text>
+                <text x="400" y="560" font-family="sans-serif" font-size="24" fill="#d4d4d8" text-anchor="middle">4. เลือกสลับโหมด "แนวตั้ง" หรือ "ทีละหน้า" ได้ด้านบน</text>
+                <rect x="180" y="700" width="440" height="100" rx="16" fill="#4f46e5"/>
+                <text x="400" y="760" font-family="sans-serif" font-size="26" font-weight="bold" fill="#ffffff" text-anchor="middle">เลื่อนลงเพื่อดูหน้าต่อไป ↓</text>
+            </svg>
+        `);
+
+        const SAMPLE_PAGE_2 = createSvgDataUrl(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1100">
+                <rect width="800" height="1100" fill="#18181b"/>
+                <rect x="40" y="40" width="720" height="1020" rx="24" fill="#27272a" stroke="#10b981" stroke-width="3"/>
+                <text x="400" y="220" font-family="sans-serif" font-size="40" font-weight="bold" fill="#34d399" text-anchor="middle">วิธีอัปโหลดมังงะของคุณเอง</text>
+                <text x="400" y="340" font-family="sans-serif" font-size="24" fill="#e4e4e7" text-anchor="middle">• กลับไปหน้าคลังแล้วกดปุ่ม "+ เพิ่มเรื่องใหม่"</text>
+                <text x="400" y="410" font-family="sans-serif" font-size="24" fill="#e4e4e7" text-anchor="middle">• กดเข้าไปในเรื่อง แล้วกด "+ อัปโหลดตอนใหม่"</text>
+                <text x="400" y="480" font-family="sans-serif" font-size="24" fill="#e4e4e7" text-anchor="middle">• ลากวางไฟล์รูปหลายรูปพร้อมกันได้เลย</text>
+                <text x="400" y="550" font-family="sans-serif" font-size="24" fill="#e4e4e7" text-anchor="middle">• ระบบเรียงชื่อไฟล์อัตโนมัติ (1.jpg, 2.jpg, 10.jpg)</text>
+                <text x="400" y="800" font-family="sans-serif" font-size="20" fill="#a1a1aa" text-anchor="middle">คุณสามารถลบเรื่องตัวอย่างนี้ทิ้งได้ทุกเมื่อ</text>
+            </svg>
+        `);
+
+        /* =====================================================================
+         * 3. Application State & Logic
+         * ===================================================================== */
+        const app = {
+            currentMangaId: null,
+            currentChapters: [],
+            currentChapter: null,
+            currentPageIndex: 0,
+            readingMode: localStorage.getItem('pmr_mode') || 'vertical', // 'vertical' | 'single'
+            widthMode: parseInt(localStorage.getItem('pmr_width') || '1', 10), // 0: แคบ, 1: ปกติ, 2: เต็มจอ
+            toolbarsVisible: true,
+            uploadFiles: [], // เก็บ { id, name, dataUrl }
+            confirmCallback: null,
+            scrollObserver: null,
+
+            async init() {
+                try {
+                    await dbHelper.init();
+                    this.initTheme();
+                    this.setupDragAndDrop();
+                    this.setupKeyboard();
+                    await this.ensureSampleManga();
+                    await this.showLibrary();
+                    lucide.createIcons();
+                } catch (err) {
+                    console.error('Initialization failed:', err);
+                    this.showToast('เกิดข้อผิดพลาดในการโหลดฐานข้อมูล');
+                }
+            },
+
+            // สร้างตัวอย่าง 1 เรื่องถ้าคลังยังว่างและยังไม่เคยสร้างมาก่อน
+            async ensureSampleManga() {
+                const mangas = await dbHelper.getAll('mangas');
+                if (mangas.length === 0 && !localStorage.getItem('pmr_seeded')) {
+                    const sampleMangaId = 'sample_guide_001';
+                    await dbHelper.put('mangas', {
+                        id: sampleMangaId,
+                        title: 'คู่มือเริ่มต้นใช้งาน (ตัวอย่าง)',
+                        summary: 'เรื่องนี้เป็นตัวอย่างเพื่อแนะนำวิธีใช้งานคลังมังงะส่วนตัวของคุณ กดอ่านเพื่อดูคู่มือสั้นๆ หรือกดลบออกได้เลยครับ',
+                        cover: SAMPLE_COVER_SVG,
+                        createdAt: Date.now()
+                    });
+                    await dbHelper.put('chapters', {
+                        id: 'sample_ch_001',
+                        mangaId: sampleMangaId,
+                        number: '1',
+                        title: 'ยินดีต้อนรับและวิธีอัปโหลดตอนแรก',
+                        pages: [SAMPLE_PAGE_1, SAMPLE_PAGE_2],
+                        createdAt: Date.now()
+                    });
+                    localStorage.setItem('pmr_seeded', 'true');
+                }
+            },
+
+            // จัดการธีม Dark / Light
+            initTheme() {
+                const saved = localStorage.getItem('pmr_theme') || 'dark';
+                if (saved === 'dark') {
+                    document.documentElement.classList.add('dark');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                }
+            },
+            toggleTheme() {
+                const isDark = document.documentElement.classList.toggle('dark');
+                localStorage.setItem('pmr_theme', isDark ? 'dark' : 'light');
+            },
+
+            // แสดงข้อความแจ้งเตือนชั่วคราว
+            showToast(msg) {
+                const toast = document.getElementById('toast');
+                toast.textContent = msg;
+                toast.classList.remove('opacity-0', 'translate-y-4');
+                toast.classList.add('opacity-100', 'translate-y-0');
+                setTimeout(() => {
+                    toast.classList.add('opacity-0', 'translate-y-4');
+                    toast.classList.remove('opacity-100', 'translate-y-0');
+                }, 2500);
+            },
+
+            // ระบบ Natural Sort สำหรับชื่อไฟล์รูป (1.jpg, 2.jpg, 10.jpg)
+            naturalSort(a, b) {
+                return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+            },
+
+            // แปลง File เป็น Data URL
+            fileToDataUrl(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+            },
+
+            /* -------------------- หน้าคลังมังงะ (Library) -------------------- */
+            async showLibrary() {
+                document.getElementById('main-header').classList.remove('hidden');
+                document.getElementById('btn-add-manga-header').classList.remove('hidden');
+                document.getElementById('view-library').classList.remove('hidden');
+                document.getElementById('view-detail').classList.add('hidden');
+                document.getElementById('view-reader').classList.add('hidden');
+
+                const mangas = await dbHelper.getAll('mangas');
+                const allChapters = await dbHelper.getAll('chapters');
+                mangas.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                const grid = document.getElementById('manga-grid');
+                const empty = document.getElementById('empty-library');
+                const countEl = document.getElementById('library-count');
+
+                countEl.textContent = `มีทั้งหมด ${mangas.length} เรื่องในเครื่องนี้`;
+
+                if (mangas.length === 0) {
+                    grid.innerHTML = '';
+                    empty.classList.remove('hidden');
+                    return;
+                }
+
+                empty.classList.add('hidden');
+                grid.innerHTML = mangas.map(m => {
+                    const chCount = allChapters.filter(c => c.mangaId === m.id).length;
+                    const coverSrc = m.cover || SAMPLE_COVER_SVG;
+                    return `
+                        <div class="group cursor-pointer flex flex-col" onclick="app.openMangaDetail('${m.id}')">
+                            <div class="relative aspect-[2/3] rounded-2xl overflow-hidden bg-slate-200 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-800 shadow-sm group-hover:shadow-xl group-hover:border-indigo-500/50 transition-all duration-300">
+                                <img src="${coverSrc}" alt="${this.escapeHtml(m.title)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                                <div class="absolute bottom-2 right-2 px-2 py-0.5 rounded-lg bg-black/70 backdrop-blur-sm text-white text-[11px] font-medium">
+                                    ${chCount} ตอน
+                                </div>
+                            </div>
+                            <h3 class="font-semibold text-sm mt-2.5 line-clamp-2 group-hover:text-indigo-500 transition">${this.escapeHtml(m.title)}</h3>
+                        </div>
+                    `;
+                }).join('');
+                lucide.createIcons();
+            },
+
+            openAddMangaModal() {
+                document.getElementById('new-manga-title').value = '';
+                document.getElementById('new-manga-summary').value = '';
+                document.getElementById('new-manga-cover').value = '';
+                document.getElementById('modal-add-manga').classList.remove('hidden');
+            },
+            closeAddMangaModal() {
+                document.getElementById('modal-add-manga').classList.add('hidden');
+            },
+            async createNewManga() {
+                const title = document.getElementById('new-manga-title').value.trim();
+                const summary = document.getElementById('new-manga-summary').value.trim();
+                const coverInput = document.getElementById('new-manga-cover');
+
+                if (!title) {
+                    this.showToast('กรุณากรอกชื่อเรื่องก่อนบันทึก');
+                    return;
+                }
+
+                let coverData = null;
+                if (coverInput.files && coverInput.files[0]) {
+                    coverData = await this.fileToDataUrl(coverInput.files[0]);
+                } else {
+                    // สร้างปก SVG อัตโนมัติถ้าไม่ได้เลือกรูป
+                    coverData = createSvgDataUrl(`
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600">
+                            <rect width="400" height="600" fill="#1e1b4b"/>
+                            <text x="200" y="290" font-family="sans-serif" font-size="24" font-weight="bold" fill="#c7d2fe" text-anchor="middle">${this.escapeHtml(title.slice(0, 18))}</text>
+                        </svg>
+                    `);
+                }
+
+                const newManga = {
+                    id: 'm_' + Date.now(),
+                    title,
+                    summary: summary || 'ไม่มีเรื่องย่อ',
+                    cover: coverData,
+                    createdAt: Date.now()
+                };
+
+                await dbHelper.put('mangas', newManga);
+                this.closeAddMangaModal();
+                this.showToast('เพิ่มเรื่องใหม่เรียบร้อยแล้ว');
+                await this.showLibrary();
+            },
+
+            /* -------------------- หน้ารายละเอียดเรื่อง (Detail) -------------------- */
+            async openMangaDetail(mangaId) {
+                this.currentMangaId = mangaId;
+                const manga = await dbHelper.get('mangas', mangaId);
+                if (!manga) return this.showLibrary();
+
+                document.getElementById('main-header').classList.remove('hidden');
+                document.getElementById('btn-add-manga-header').classList.add('hidden');
+                document.getElementById('view-library').classList.add('hidden');
+                document.getElementById('view-detail').classList.remove('hidden');
+                document.getElementById('view-reader').classList.add('hidden');
+                this.toggleUploadPanel(false);
+
+                document.getElementById('detail-cover').src = manga.cover || SAMPLE_COVER_SVG;
+                document.getElementById('detail-title').textContent = manga.title;
+                document.getElementById('detail-summary').textContent = manga.summary || 'ไม่มีเรื่องย่อ';
+
+                await this.renderChapterList();
+            },
+
+            async renderChapterList() {
+                const chapters = await dbHelper.getChaptersByManga(this.currentMangaId);
+                chapters.sort((a, b) => this.naturalSort(String(a.number), String(b.number)));
+                this.currentChapters = chapters;
+
+                document.getElementById('detail-chapter-count').textContent = `${chapters.length} ตอน`;
+                const listEl = document.getElementById('chapter-list');
+                const btnContinue = document.getElementById('btn-read-continue');
+                const btnContinueText = document.getElementById('btn-read-continue-text');
+
+                if (chapters.length === 0) {
+                    btnContinue.classList.add('hidden');
+                    listEl.innerHTML = `
+                        <div class="text-center py-10 bg-white dark:bg-zinc-900 rounded-2xl border border-dashed border-slate-300 dark:border-zinc-700 text-sm text-slate-500 dark:text-zinc-400">
+                            ยังไม่มีตอนในเรื่องนี้ กดปุ่ม "+ อัปโหลดตอนใหม่" ด้านบนเพื่อเพิ่มรูปภาพได้เลย
+                        </div>
+                    `;
+                    return;
+                }
+
+                // ตรวจสอบประวัติการอ่านล่าสุดของเรื่องนี้
+                const lastReadStr = localStorage.getItem(`pmr_last_${this.currentMangaId}`);
+                btnContinue.classList.remove('hidden');
+                if (lastReadStr) {
+                    const lastRead = JSON.parse(lastReadStr);
+                    const ch = chapters.find(c => c.id === lastRead.chapterId);
+                    if (ch) {
+                        btnContinueText.textContent = `อ่านต่อ ตอนที่ ${ch.number} (หน้า ${lastRead.pageIndex + 1})`;
+                    } else {
+                        btnContinueText.textContent = `เริ่มอ่านตอนที่ ${chapters[0].number}`;
+                    }
+                } else {
+                    btnContinueText.textContent = `เริ่มอ่านตอนที่ ${chapters[0].number}`;
+                }
+
+                listEl.innerHTML = chapters.map(ch => {
+                    const savedPage = localStorage.getItem(`pmr_prog_${ch.id}`);
+                    const progBadge = savedPage !== null 
+                        ? `<span class="text-[11px] px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">ค้างหน้า ${parseInt(savedPage, 10) + 1}/${ch.pages.length}</span>`
+                        : `<span class="text-[11px] text-slate-400">${ch.pages.length} หน้า</span>`;
+
+                    return `
+                        <div class="flex items-center justify-between gap-3 p-3.5 sm:px-5 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800/80 rounded-xl border border-slate-200 dark:border-zinc-800 transition cursor-pointer" onclick="app.openReader('${ch.id}')">
+                            <div class="min-w-0 flex-1">
+                                <div class="font-medium text-sm sm:text-base truncate">
+                                    ตอนที่ ${this.escapeHtml(ch.number)} ${ch.title ? `- ${this.escapeHtml(ch.title)}` : ''}
+                                </div>
+                                <div class="flex items-center gap-2 mt-1">
+                                    ${progBadge}
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button onclick="event.stopPropagation(); app.openReader('${ch.id}')" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition">
+                                    อ่าน
+                                </button>
+                                <button onclick="event.stopPropagation(); app.confirmDeleteChapter('${ch.id}', '${this.escapeHtml(ch.number)}')" class="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition" title="ลบตอนนี้">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                lucide.createIcons();
+            },
+
+            continueReading() {
+                if (this.currentChapters.length === 0) return;
+                const lastReadStr = localStorage.getItem(`pmr_last_${this.currentMangaId}`);
+                if (lastReadStr) {
+                    const lastRead = JSON.parse(lastReadStr);
+                    if (this.currentChapters.some(c => c.id === lastRead.chapterId)) {
+                        return this.openReader(lastRead.chapterId);
+                    }
+                }
+                this.openReader(this.currentChapters[0].id);
+            },
+
+            confirmDeleteCurrentManga() {
+                this.openConfirmModal(
+                    'ลบมังงะเรื่องนี้?',
+                    'ตอนและรูปภาพทั้งหมดของเรื่องนี้จะถูกลบออกจากเครื่องถาวร',
+                    async () => {
+                        for (const ch of this.currentChapters) {
+                            await dbHelper.delete('chapters', ch.id);
+                            localStorage.removeItem(`pmr_prog_${ch.id}`);
+                        }
+                        await dbHelper.delete('mangas', this.currentMangaId);
+                        localStorage.removeItem(`pmr_last_${this.currentMangaId}`);
+                        this.showToast('ลบเรื่องเรียบร้อยแล้ว');
+                        await this.showLibrary();
+                    }
+                );
+            },
+
+            confirmDeleteChapter(chapterId, chNumber) {
+                this.openConfirmModal(
+                    `ลบตอนที่ ${chNumber}?`,
+                    'รูปภาพทั้งหมดในตอนนี้จะถูกลบออก',
+                    async () => {
+                        await dbHelper.delete('chapters', chapterId);
+                        localStorage.removeItem(`pmr_prog_${chapterId}`);
+                        this.showToast(`ลบตอนที่ ${chNumber} แล้ว`);
+                        await this.renderChapterList();
+                    }
+                );
+            },
+
+            /* -------------------- ระบบอัปโหลดตอน & Natural Sort -------------------- */
+            toggleUploadPanel(show) {
+                const panel = document.getElementById('upload-panel');
+                if (show) {
+                    panel.classList.remove('hidden');
+                    const nextNum = this.currentChapters.length + 1;
+                    document.getElementById('upload-ch-number').value = String(nextNum);
+                    document.getElementById('upload-ch-title').value = '';
+                    this.clearUploadFiles();
+                    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } else {
+                    panel.classList.add('hidden');
+                }
+            },
+
+            setupDragAndDrop() {
+                const zone = document.getElementById('drop-zone');
+                ['dragenter', 'dragover'].forEach(evt => {
+                    zone.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        zone.classList.add('drag-active');
+                    });
+                });
+                ['dragleave', 'drop'].forEach(evt => {
+                    zone.addEventListener(evt, (e) => {
+                        e.preventDefault();
+                        zone.classList.remove('drag-active');
+                    });
+                });
+                zone.addEventListener('drop', (e) => {
+                    const files = e.dataTransfer.files;
+                    if (files && files.length > 0) {
+                        this.handleFilesSelected(files);
+                    }
+                });
+            },
+
+            async handleFilesSelected(fileList) {
+                const images = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+                if (images.length === 0) {
+                    this.showToast('กรุณาเลือกไฟล์รูปภาพเท่านั้น');
+                    return;
+                }
+
+                // เรียงชื่อไฟล์อัตโนมัติแบบ Natural Sort
+                images.sort((a, b) => this.naturalSort(a.name, b.name));
+
+                const newItems = await Promise.all(images.map(async (file, idx) => ({
+                    id: 'p_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
+                    name: file.name,
+                    dataUrl: await this.fileToDataUrl(file)
+                })));
+
+                this.uploadFiles = [...this.uploadFiles, ...newItems];
+                this.renderUploadPreview();
+            },
+
+            sortUploadFilesNatural() {
+                this.uploadFiles.sort((a, b) => this.naturalSort(a.name, b.name));
+                this.renderUploadPreview();
+                this.showToast('เรียงลำดับตามชื่อไฟล์แล้ว');
+            },
+
+            moveUploadFile(index, direction) {
+                const target = index + direction;
+                if (target < 0 || target >= this.uploadFiles.length) return;
+                const temp = this.uploadFiles[index];
+                this.uploadFiles[index] = this.uploadFiles[target];
+                this.uploadFiles[target] = temp;
+                this.renderUploadPreview();
+            },
+
+            removeUploadFile(index) {
+                this.uploadFiles.splice(index, 1);
+                this.renderUploadPreview();
+            },
+
+            clearUploadFiles() {
+                this.uploadFiles = [];
+                document.getElementById('upload-files-input').value = '';
+                this.renderUploadPreview();
+            },
+
+            renderUploadPreview() {
+                const section = document.getElementById('upload-preview-section');
+                const grid = document.getElementById('upload-preview-grid');
+                const count = document.getElementById('upload-file-count');
+
+                if (this.uploadFiles.length === 0) {
+                    section.classList.add('hidden');
+                    return;
+                }
+
+                section.classList.remove('hidden');
+                count.textContent = `เลือกแล้ว ${this.uploadFiles.length} รูป (เรียงจากซ้ายไปขวา)`;
+
+                grid.innerHTML = this.uploadFiles.map((item, idx) => `
+                    <div class="relative group bg-zinc-900 rounded-lg overflow-hidden border border-slate-200 dark:border-zinc-700 aspect-[2/3]">
+                        <img src="${item.dataUrl}" class="w-full h-full object-cover">
+                        <div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold">
+                            ${idx + 1}
+                        </div>
+                        <button onclick="app.removeUploadFile(${idx})" class="absolute top-1 right-1 p-1 rounded bg-red-600/90 text-white opacity-90 hover:opacity-100" title="ลบรูปนี้">
+                            <i data-lucide="x" class="w-3 h-3"></i>
+                        </button>
+                        <div class="absolute inset-x-0 bottom-0 p-1 bg-black/75 flex items-center justify-between">
+                            <button onclick="app.moveUploadFile(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="p-0.5 text-white disabled:opacity-20">
+                                <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+                            </button>
+                            <span class="text-[9px] text-zinc-300 truncate max-w-[40px]">${this.escapeHtml(item.name)}</span>
+                            <button onclick="app.moveUploadFile(${idx}, 1)" ${idx === this.uploadFiles.length - 1 ? 'disabled' : ''} class="p-0.5 text-white disabled:opacity-20">
+                                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+                lucide.createIcons();
+            },
+
+            async saveNewChapter() {
+                const number = document.getElementById('upload-ch-number').value.trim();
+                const title = document.getElementById('upload-ch-title').value.trim();
+
+                if (!number) {
+                    this.showToast('กรุณาใส่เลขตอน');
+                    return;
+                }
+                if (this.uploadFiles.length === 0) {
+                    this.showToast('กรุณาเลือกรูปภาพอย่างน้อย 1 รูป');
+                    return;
+                }
+
+                const btn = document.getElementById('btn-save-chapter');
+                btn.disabled = true;
+
+                try {
+                    const newChapter = {
+                        id: 'ch_' + Date.now(),
+                        mangaId: this.currentMangaId,
+                        number,
+                        title,
+                        pages: this.uploadFiles.map(f => f.dataUrl),
+                        createdAt: Date.now()
+                    };
+                    await dbHelper.put('chapters', newChapter);
+                    this.showToast(`บันทึกตอนที่ ${number} (${newChapter.pages.length} หน้า) แล้ว`);
+                    this.toggleUploadPanel(false);
+                    await this.renderChapterList();
+                } catch (err) {
+                    console.error(err);
+                    this.showToast('ไม่สามารถบันทึกได้ พื้นที่จัดเก็บอาจเต็ม');
+                } finally {
+                    btn.disabled = false;
+                }
+            },
+
+            /* -------------------- หน้าอ่านมังงะ (Reader View) -------------------- */
+            async openReader(chapterId) {
+                const chapter = await dbHelper.get('chapters', chapterId);
+                if (!chapter) return;
+
+                this.currentChapter = chapter;
+                const savedPage = localStorage.getItem(`pmr_prog_${chapterId}`);
+                this.currentPageIndex = savedPage ? Math.min(parseInt(savedPage, 10), chapter.pages.length - 1) : 0;
+
+                const manga = await dbHelper.get('mangas', chapter.mangaId);
+                document.getElementById('reader-manga-title').textContent = manga ? manga.title : '';
+                document.getElementById('reader-chapter-title').textContent = `ตอนที่ ${chapter.number}${chapter.title ? ' - ' + chapter.title : ''}`;
+
+                document.getElementById('main-header').classList.add('hidden');
+                document.getElementById('view-library').classList.add('hidden');
+                document.getElementById('view-detail').classList.add('hidden');
+                document.getElementById('view-reader').classList.remove('hidden');
+
+                this.toolbarsVisible = true;
+                this.applyToolbarVisibility();
+                this.updateReaderNavButtons();
+                this.renderReaderContent();
+            },
+
+            closeReader() {
+                document.getElementById('view-reader').classList.add('hidden');
+                if (this.scrollObserver) {
+                    this.scrollObserver.disconnect();
+                }
+                this.openMangaDetail(this.currentMangaId);
+            },
+
+            renderReaderContent() {
+                const vertView = document.getElementById('reader-vertical-view');
+                const singleView = document.getElementById('reader-single-view');
+                const slider = document.getElementById('reader-page-slider');
+                const btnPrevPage = document.getElementById('btn-prev-page');
+                const btnNextPage = document.getElementById('btn-next-page');
+
+                const pages = this.currentChapter.pages;
+                slider.max = pages.length;
+                slider.value = this.currentPageIndex + 1;
+
+                // อัปเดตไอคอนโหมดการอ่าน
+                const modeLabel = document.getElementById('label-mode');
+                const modeIcon = document.getElementById('icon-mode');
+
+                // ปรับความกว้าง
+                const widthClasses = ['max-w-xl', 'max-w-3xl', 'max-w-full'];
+                const widthLabels = ['แคบ', 'ปกติ', 'เต็มจอ'];
+                vertView.classList.remove(...widthClasses);
+                vertView.classList.add(widthClasses[this.widthMode]);
+                document.getElementById('label-width').textContent = widthLabels[this.widthMode];
+
+                if (this.readingMode === 'vertical') {
+                    modeLabel.textContent = 'แนวตั้ง';
+                    modeIcon.setAttribute('data-lucide', 'scroll-text');
+                    singleView.classList.add('hidden');
+                    vertView.classList.remove('hidden');
+                    btnPrevPage.classList.add('hidden');
+                    btnNextPage.classList.add('hidden');
+
+                    vertView.innerHTML = pages.map((src, idx) => `
+                        <img src="${src}" data-page="${idx}" class="w-full h-auto block m-0 p-0" loading="lazy">
+                    `).join('');
+
+                    // ติดตามหน้าที่กำลังอ่านด้วย IntersectionObserver
+                    if (this.scrollObserver) this.scrollObserver.disconnect();
+                    this.scrollObserver = new IntersectionObserver((entries) => {
+                        entries.forEach(entry => {
+                            if (entry.isIntersecting) {
+                                const idx = parseInt(entry.target.dataset.page, 10);
+                                this.currentPageIndex = idx;
+                                this.saveProgress();
+                                this.updatePageInfoUI();
+                            }
+                        });
+                    }, { root: document.getElementById('reader-container'), threshold: 0.4 });
+
+                    vertView.querySelectorAll('img').forEach(img => this.scrollObserver.observe(img));
+
+                    // เลื่อนไปยังหน้าที่อ่านค้างไว้
+                    setTimeout(() => {
+                        const targetImg = vertView.querySelector(`img[data-page="${this.currentPageIndex}"]`);
+                        if (targetImg) targetImg.scrollIntoView({ behavior: 'auto' });
+                    }, 50);
+
+                } else {
+                    modeLabel.textContent = 'ทีละหน้า';
+                    modeIcon.setAttribute('data-lucide', 'book-open');
+                    vertView.classList.add('hidden');
+                    singleView.classList.remove('hidden');
+                    btnPrevPage.classList.remove('hidden');
+                    btnNextPage.classList.remove('hidden');
+
+                    document.getElementById('reader-single-img').src = pages[this.currentPageIndex];
+                    this.saveProgress();
+                }
+
+                this.updatePageInfoUI();
+                lucide.createIcons();
+            },
+
+            updatePageInfoUI() {
+                const total = this.currentChapter.pages.length;
+                document.getElementById('reader-page-info').textContent = `หน้า ${this.currentPageIndex + 1} / ${total}`;
+                document.getElementById('reader-page-slider').value = this.currentPageIndex + 1;
+            },
+
+            saveProgress() {
+                if (!this.currentChapter) return;
+                localStorage.setItem(`pmr_prog_${this.currentChapter.id}`, String(this.currentPageIndex));
+                localStorage.setItem(`pmr_last_${this.currentChapter.mangaId}`, JSON.stringify({
+                    chapterId: this.currentChapter.id,
+                    pageIndex: this.currentPageIndex
+                }));
+            },
+
+            toggleReadingMode() {
+                this.readingMode = this.readingMode === 'vertical' ? 'single' : 'vertical';
+                localStorage.setItem('pmr_mode', this.readingMode);
+                this.renderReaderContent();
+                this.showToast(this.readingMode === 'vertical' ? 'เปลี่ยนเป็นโหมดเลื่อนยาว' : 'เปลี่ยนเป็นโหมดทีละหน้า');
+            },
+
+            cycleReaderWidth() {
+                this.widthMode = (this.widthMode + 1) % 3;
+                localStorage.setItem('pmr_width', String(this.widthMode));
+                const widthClasses = ['max-w-xl', 'max-w-3xl', 'max-w-full'];
+                const widthLabels = ['แคบ', 'ปกติ', 'เต็มจอ'];
+                const vertView = document.getElementById('reader-vertical-view');
+                vertView.classList.remove(...widthClasses);
+                vertView.classList.add(widthClasses[this.widthMode]);
+                document.getElementById('label-width').textContent = widthLabels[this.widthMode];
+                this.showToast(`ขนาดภาพ: ${widthLabels[this.widthMode]}`);
+            },
+
+            handleReaderClick(e) {
+                // ซ่อน/แสดง Toolbar เมื่อคลิกพื้นที่ตรงกลางจอ
+                this.toolbarsVisible = !this.toolbarsVisible;
+                this.applyToolbarVisibility();
+            },
+
+            applyToolbarVisibility() {
+                const top = document.getElementById('reader-top-bar');
+                const bottom = document.getElementById('reader-bottom-bar');
+                if (this.toolbarsVisible) {
+                    top.classList.remove('hidden-top');
+                    bottom.classList.remove('hidden-bottom');
+                } else {
+                    top.classList.add('hidden-top');
+                    bottom.classList.add('hidden-bottom');
+                }
+            },
+
+            jumpToPage(index) {
+                if (!this.currentChapter) return;
+                const clamped = Math.max(0, Math.min(index, this.currentChapter.pages.length - 1));
+                this.currentPageIndex = clamped;
+                this.saveProgress();
+                this.updatePageInfoUI();
+
+                if (this.readingMode === 'single') {
+                    document.getElementById('reader-single-img').src = this.currentChapter.pages[clamped];
+                } else {
+                    const targetImg = document.querySelector(`#reader-vertical-view img[data-page="${clamped}"]`);
+                    if (targetImg) targetImg.scrollIntoView({ behavior: 'smooth' });
+                }
+            },
+
+            prevPage() {
+                if (this.currentPageIndex > 0) {
+                    this.jumpToPage(this.currentPageIndex - 1);
+                } else {
+                    this.showToast('นี่คือหน้าแรกของตอนนี้แล้ว');
+                }
+            },
+
+            nextPage() {
+                if (this.currentPageIndex < this.currentChapter.pages.length - 1) {
+                    this.jumpToPage(this.currentPageIndex + 1);
+                } else {
+                    this.showToast('จบตอนนี้แล้ว');
+                }
+            },
+
+            updateReaderNavButtons() {
+                const idx = this.currentChapters.findIndex(c => c.id === this.currentChapter.id);
+                document.getElementById('btn-prev-chapter').disabled = idx <= 0;
+                document.getElementById('btn-next-chapter').disabled = idx === -1 || idx >= this.currentChapters.length - 1;
+            },
+
+            goToAdjacentChapter(direction) {
+                const idx = this.currentChapters.findIndex(c => c.id === this.currentChapter.id);
+                const nextIdx = idx + direction;
+                if (nextIdx >= 0 && nextIdx < this.currentChapters.length) {
+                    this.openReader(this.currentChapters[nextIdx].id);
+                }
+            },
+
+            setupKeyboard() {
+                document.addEventListener('keydown', (e) => {
+                    const readerOpen = !document.getElementById('view-reader').classList.contains('hidden');
+                    if (!readerOpen) return;
+                    if (e.key === 'ArrowRight') {
+                        this.nextPage();
+                    } else if (e.key === 'ArrowLeft') {
+                        this.prevPage();
+                    } else if (e.key === 'Escape') {
+                        this.closeReader();
+                    }
+                });
+            },
+
+            /* -------------------- Confirm Modal Helpers -------------------- */
+            openConfirmModal(title, message, onConfirm) {
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                this.confirmCallback = onConfirm;
+                document.getElementById('confirm-action-btn').onclick = async () => {
+                    const cb = this.confirmCallback;
+                    this.closeConfirmModal();
+                    if (cb) await cb();
+                };
+                document.getElementById('modal-confirm').classList.remove('hidden');
+            },
+            closeConfirmModal() {
+                document.getElementById('modal-confirm').classList.add('hidden');
+                this.confirmCallback = null;
+            },
+
+            escapeHtml(str) {
+                if (!str) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
